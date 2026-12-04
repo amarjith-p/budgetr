@@ -48,10 +48,13 @@ class MoneyTrackerBasePage extends ConsumerWidget {
     );
   }
 
-  void _openTransactionForm(BuildContext context) {
+  void _openTransactionForm(BuildContext context, {int? initialTypeIndex}) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const TransactionFormPage()),
+      MaterialPageRoute(
+        builder: (context) =>
+            TransactionFormPage(initialTypeIndex: initialTypeIndex),
+      ),
     );
   }
 
@@ -170,6 +173,8 @@ class MoneyTrackerBasePage extends ConsumerWidget {
           ref.read(moneyTrackerNavProvider.notifier).state = index;
         },
         onAddPressed: () => _openTransactionForm(context),
+        onQuickAddPressed: (typeIndex) =>
+            _openTransactionForm(context, initialTypeIndex: typeIndex),
       ),
     );
   }

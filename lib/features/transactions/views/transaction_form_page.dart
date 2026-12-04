@@ -50,6 +50,7 @@ class TransactionFormPage extends ConsumerStatefulWidget {
   final bool isClone;
   final bool isSplit;
   final DateTime? initialDate;
+  final int? initialTypeIndex;
 
   const TransactionFormPage({
     Key? key,
@@ -59,6 +60,7 @@ class TransactionFormPage extends ConsumerStatefulWidget {
     this.isClone = false,
     this.isSplit = false,
     this.initialDate,
+    this.initialTypeIndex,
   }) : super(key: key);
 
   @override
@@ -153,6 +155,10 @@ class _TransactionFormPageState extends ConsumerState<TransactionFormPage> {
     _loanIntCtrl = TextEditingController();
     _loanTaxCtrl = TextEditingController();
     _loanFeeCtrl = TextEditingController();
+
+    if (widget.initialTypeIndex != null && txDetails == null && stagedTx == null) {
+      _typeIndex = widget.initialTypeIndex!.clamp(0, _types.length - 1);
+    }
 
     if (txDetails != null) {
       final tx = txDetails.transaction;
