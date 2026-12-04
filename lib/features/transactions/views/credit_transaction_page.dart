@@ -86,6 +86,11 @@ class CreditTransactionPage extends ConsumerWidget {
 
     DateTime oldest = transactions.last.transaction.date;
     DateTime newest = transactions.first.transaction.date;
+    for (final tx in transactions) {
+      final eff = liveAccount.getEffectiveDate(tx.transaction);
+      if (eff.isAfter(newest)) newest = eff;
+      if (eff.isBefore(oldest)) oldest = eff;
+    }
     DateTime now = DateTime.now();
 
     if (now.isAfter(newest)) newest = now;
@@ -166,9 +171,16 @@ class CreditTransactionPage extends ConsumerWidget {
             (t.type == 'Transfer' && t.toAccountId == liveAccount.id) ||
             (t.type == 'Transfer' && t.toAccountId == 'EXTERNAL_IN');
 
-        // --- FIX: USE IMMUTABLE SNAPSHOT ---
+        // --- FIX: USE IMMUTABLE SNAPSHOT & BILL REPAYMENT SIGNALS ---
         final catName = t.categoryName ?? tx.category?.name ?? '';
-        bool isRepaymentCat = catName == 'Repayment';
+        final hasBillTag =
+            (t.tags ?? '').toLowerCase().contains('bill payment') ||
+            (t.tags ?? '').toLowerCase().contains('repayment');
+        bool isRepaymentCat =
+            catName == 'Repayment' ||
+            t.subCategory == 'Credit Card Bill' ||
+            (t.notes?.contains('Bill Repayment') ?? false) ||
+            hasBillTag;
 
         bool isBeforeDue = t.date.isBefore(
           previousCycle.dueDate.add(const Duration(days: 1)),
@@ -245,51 +257,38 @@ class CreditTransactionPage extends ConsumerWidget {
         ),
         error: (e, st) => Center(child: Text('Error: $e')),
         data: (transactions) {
-          final closingBalances = <String, double>{};
-          double totalNetImpact = 0;
-
-          for (var txData in transactions) {
-            final t = txData.transaction;
-            if (t.type == 'Income') {
-              totalNetImpact += t.amount;
-            } else if (t.type == 'Expense') {
-              totalNetImpact -= t.amount;
-            } else if (t.type == 'Transfer') {
-              if (t.toAccountId == 'EXTERNAL_IN') {
-                totalNetImpact += t.amount;
-              } else if (t.toAccountId == 'EXTERNAL_OUT') {
-                totalNetImpact -= t.amount;
-              } else if (t.accountId == liveAccount.id) {
-                totalNetImpact -= t.amount;
-              } else if (t.toAccountId == liveAccount.id) {
-                totalNetImpact += t.amount;
-              }
-            }
-          }
-
-          double runningBal = liveAccount.balance - totalNetImpact;
-
-          for (var txData in transactions.reversed) {
-            final t = txData.transaction;
-            if (t.type == 'Income') {
-              runningBal += t.amount;
-            } else if (t.type == 'Expense') {
-              runningBal -= t.amount;
-            } else if (t.type == 'Transfer') {
-              if (t.toAccountId == 'EXTERNAL_IN') {
-                runningBal += t.amount;
-              } else if (t.toAccountId == 'EXTERNAL_OUT') {
-                runningBal -= t.amount;
-              } else if (t.accountId == liveAccount.id) {
-                runningBal -= t.amount;
-              } else if (t.toAccountId == liveAccount.id) {
-                runningBal += t.amount;
-              }
-            }
-            closingBalances[t.id] = runningBal;
-          }
-
           final rawCycles = _groupIntoCycles(transactions, liveAccount);
+
+          double _txNetImpact(TransactionRecord t) {
+            if (t.type == 'Income') {
+              return t.amount;
+            } else if (t.type == 'Expense') {
+              return -t.amount;
+            } else if (t.type == 'Transfer') {
+              if (t.toAccountId == 'EXTERNAL_IN') {
+                return t.amount;
+              } else if (t.toAccountId == 'EXTERNAL_OUT') {
+                return -t.amount;
+              } else if (t.accountId == liveAccount.id) {
+                return -t.amount;
+              } else if (t.toAccountId == liveAccount.id) {
+                return t.amount;
+              }
+            }
+            return 0;
+          }
+
+          // Compute running balance in cycle-display order starting from 0.0
+          // (matching creditCardMetricsProvider / _CreditSummaryCard totalOutstanding).
+          final closingBalances = <String, double>{};
+          double runningBal = 0.0;
+          for (var cycle in rawCycles.reversed) {
+            for (var txData in cycle.transactions.reversed) {
+              final t = txData.transaction;
+              runningBal += _txNetImpact(t);
+              closingBalances[t.id] = runningBal;
+            }
+          }
 
           final filteredCycles = rawCycles.map((cycle) {
             return BillingCycle(
@@ -503,10 +502,6 @@ class _CreditSummaryCard extends StatelessWidget {
         }
       }
 
-      // --- FIX: USE IMMUTABLE SNAPSHOT ---
-      final catName = t.categoryName ?? tx.category?.name ?? '';
-      bool isRepayment = catName == 'Repayment';
-
       double netAmount = 0;
       if (isExpense)
         netAmount = -t.amount;
@@ -517,7 +512,7 @@ class _CreditSummaryCard extends StatelessWidget {
 
       if (lastStatementDate == null ||
           effectiveDate.isAfter(lastStatementDate)) {
-        if (isPayment && isRepayment) {
+        if (isPayment) {
           paymentsSinceStatement += netAmount;
         } else {
           currentCycleNet += netAmount;

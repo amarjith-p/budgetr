@@ -1488,13 +1488,15 @@ class _TransactionFormPageState extends ConsumerState<TransactionFormPage> {
             finalCategoryId = repaymentCat.id;
             finalCategoryName = repaymentCat.name;
             finalCategoryIcon = repaymentCat.iconCode;
-            finalSubCategory = isTransfer
-                ? 'Credit Card Bill'
-                : 'Account Adjustments';
-            finalNotes = finalNotes!.isEmpty
-                ? 'Auto-tagged as Bill Repayment'
-                : '$finalNotes (Bill Repayment)';
+          } else {
+            finalCategoryName = 'Repayment';
           }
+          finalSubCategory = isTransfer
+              ? 'Credit Card Bill'
+              : 'Account Adjustments';
+          finalNotes = finalNotes!.isEmpty
+              ? 'Auto-tagged as Bill Repayment'
+              : '$finalNotes (Bill Repayment)';
         }
       }
     }

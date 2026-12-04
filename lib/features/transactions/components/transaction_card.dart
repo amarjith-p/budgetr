@@ -121,7 +121,21 @@ class TransactionCard extends ConsumerWidget {
           .firstOrNull;
     }
 
-    bool isExplicitRepayment = data.category?.name == 'Repayment';
+    final resolvedCatName = data.category?.name ?? tx.categoryName ?? '';
+    final hasBillPaymentTag =
+        (tx.tags ?? '').toLowerCase().contains('bill payment') ||
+        (tx.tags ?? '').toLowerCase().contains('repayment');
+    final isTransferToCreditCard =
+        isTransfer &&
+        (data.toAccount?.type == 'Credit Cards' ||
+            (tx.toAccountId == 'EXTERNAL_IN' &&
+                parentAccount?.type == 'Credit Cards'));
+
+    bool isExplicitRepayment =
+        resolvedCatName == 'Repayment' ||
+        tx.subCategory == 'Credit Card Bill' ||
+        (tx.notes?.contains('Bill Repayment') ?? false) ||
+        (isTransferToCreditCard && hasBillPaymentTag);
     if (isExplicitRepayment) {
       mainTitle = 'Statement Repayment';
       leadingIcon = Icons.verified_rounded;

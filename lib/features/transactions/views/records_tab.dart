@@ -11,6 +11,7 @@ import '../providers/transaction_filter_provider.dart';
 import '../components/transaction_card.dart';
 import '../components/active_filter_banner.dart';
 import '../../accounts/providers/account_provider.dart';
+import '../../accounts/providers/credit_math_provider.dart';
 
 // --- NEW SEARCH & SUMMARY COMPONENTS ---
 import '../components/records_search_bar.dart';
@@ -71,9 +72,17 @@ class _RecordsTabState extends ConsumerState<RecordsTab> {
 
           final rawAccounts = accountsAsync.asData?.value ?? [];
 
-          double currentGlobalBalance = rawAccounts
-              .where((a) => a.type != 'Loan')
-              .fold(0.0, (sum, acc) => sum + acc.balance);
+          double currentGlobalBalance = 0.0;
+          for (final acc in rawAccounts) {
+            if (acc.type == 'Loan') continue;
+            if (acc.type == 'Credit Cards') {
+              currentGlobalBalance += ref
+                  .watch(creditCardMetricsProvider(acc))
+                  .totalOutstanding;
+            } else {
+              currentGlobalBalance += acc.balance;
+            }
+          }
 
           final globalClosingBalances = <String, double>{};
           double totalGlobalImpact = 0;
